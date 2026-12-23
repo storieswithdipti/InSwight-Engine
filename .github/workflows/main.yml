@@ -1,0 +1,38 @@
+name: InswightStories Daily Auto
+on:
+  schedule:
+    - cron: "30 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FFmpeg & fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libraqm-dev fonts-noto-core fonts-montserrat curl
+          pip install -q edge-tts pillow
+      - name: Render next episode & upload via PublishQ
+        env:
+          OUT_DIR: ./state
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PUBLISHQ_API_KEY: ${{ secrets.PUBLISHQ_API_KEY }}
+          PUBLISHQ_YOUTUBE_ACCOUNT_ID: ${{ secrets.PUBLISHQ_YOUTUBE_ACCOUNT_ID }}
+          YT_PRIVACY: private
+          PUBLISH_NOW: "false"
+        run: python3 -u inswight_studio_final.py
+      - name: Commit queue state & SEO files
+        run: |
+          git config user.name "InswightBot"
+          git config user.email "bot@inswightstories.local"
+          git add state/queue.json state/*_seo.json || true
+          git commit -m "chore: advance episode queue" || exit 0
+          git push
