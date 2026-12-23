@@ -1,8 +1,11 @@
 name: InswightStories Daily Auto
 on:
   schedule:
-    - cron: "30 12 * * *"
-  workflow_dispatch:
+    - cron: "30 3 * * *"    # 9:00 AM IST  (Part 1)
+    - cron: "30 7 * * *"    # 1:00 PM IST  (Part 2)
+    - cron: "30 11 * * *"   # 5:00 PM IST  (Part 3)
+    - cron: "30 15 * * *"   # 9:00 PM IST  (Part 4 + instant 16:9 Season!)
+  workflow_dispatch:        # Manual test button anytime
 
 permissions:
   contents: write
@@ -15,24 +18,45 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Auto-create repo folder structure
+        run: |
+          mkdir -p state series
+          touch state/.gitkeep series/.gitkeep
+
       - name: Install FFmpeg & fonts
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg libraqm-dev fonts-noto-core fonts-montserrat curl
           pip install -q edge-tts pillow
+
       - name: Render next episode & upload via PublishQ
         env:
           OUT_DIR: ./state
+          SERIES_ROOT: ./series
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PUBLISHQ_API_KEY: ${{ secrets.PUBLISHQ_API_KEY }}
           PUBLISHQ_YOUTUBE_ACCOUNT_ID: ${{ secrets.PUBLISHQ_YOUTUBE_ACCOUNT_ID }}
           YT_PRIVACY: private
           PUBLISH_NOW: "false"
-        run: python3 -u inswight_studio_final.py
-      - name: Commit queue state & SEO files
         run: |
-          git config user.name "InswightBot"
-          git config user.email "bot@inswightstories.local"
-          git add state/queue.json state/*_seo.json || true
-          git commit -m "chore: advance episode queue" || exit 0
-          git push
+          SCRIPT=$(ls *.py | head -n 1)
+          echo "Running: $SCRIPT"
+          python3 -u "$SCRIPT"
+
+      - name: Drop SEO & queue into series/<Name>/Season_<N>/
+        run: |
+          python3 - << 'EOF'
+          import json, shutil
+          from pathlib import Path
+
+          state = Path("state")
+          qfile = state / "queue.json"
+          if qfile.exists():
+              q = json.loads(qfile.read_text(encoding="utf-8"))
+              # Determine folder for the episode that just finished
+              series_slug = q.get("series_name", "Series").replace(" ", "_")
+              season_num = q.get("season_num", 1)
+              target = Path("series") / series_slug / f"Season_{season_num}"
+              target.mkdir(parents=True, exist_ok=True)
+              for seo in state.glob("*_seo
